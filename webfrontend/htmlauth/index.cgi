@@ -106,9 +106,6 @@ if (param('savedata')) {
 
 	if ($localtime ne 1) { $localtime = 0 }
 	
-	$username = encode_entities($username);
-	print STDERR "$username\n";
-
 	$conf->param('ICO.USERNAME', unquotemeta($username));
 	$conf->param('ICO.PASSWORD', unquotemeta($password));
 	$conf->param('ICO.MINISERVER', unquotemeta("MINISERVER$miniserver"));
@@ -124,8 +121,8 @@ if (param('savedata')) {
 # Parse config file
 # ---------------------------------------
 $conf = new Config::Simple("$home/config/plugins/$psubfolder/ico.cfg");
-$username = encode_entities($conf->param('ICO.USERNAME'));
-$password = encode_entities($conf->param('ICO.PASSWORD'));
+$username = read_text("$home/config/plugins/$psubfolder/ico.cfg", "USERNAME");
+$password = read_text("$home/config/plugins/$psubfolder/ico.cfg", "PASSWORD");
 $miniserver = encode_entities($conf->param('ICO.MINISERVER'));
 $msudpport = encode_entities($conf->param('ICO.UDPPORT'));
 $enabled = encode_entities($conf->param('ICO.ENABLED'));
@@ -213,3 +210,21 @@ open(F,"$installfolder/templates/system/$lang/footer.html") || die "Missing temp
 close(F);
 
 exit;
+
+
+# ---------------------------------------
+# Read a value as it is in the config file: Config::Simple splits it at a comma and removes quotes
+# ---------------------------------------
+sub read_text
+{
+	my ($file, $key) = @_;
+	my $text = "";
+	open(my $fh, "<", $file) || return $text;
+	while (<$fh>) {
+		$text = $1 if (/^\s*$key\s*=\s*(.*?)\s*$/);
+	}
+	close($fh);
+	# Config::Simple writes a backslash twice
+	$text =~ s/\\\\/\\/g;
+	return encode_entities($text, '<>&"\'');
+}

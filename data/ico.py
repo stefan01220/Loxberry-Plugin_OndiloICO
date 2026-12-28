@@ -17,14 +17,18 @@ import configparser
 import json
 import logging
 import urllib.parse
-from datetime import datetime, timedelta
+from datetime import datetime, timezone
 from lxml import html
 import os.path
 
 
-def to_datetime(value):
+def to_datetime(value, localtime):
     # Ondilo sends the time (UTC) as 2026-12-25T18:35:05+0000 or as 2025-04-27T14:53:04.000000Z
-    return datetime.strptime(value[:19], '%Y-%m-%dT%H:%M:%S') + timedelta(hours=2)
+    utc = datetime.strptime(value[:19], '%Y-%m-%dT%H:%M:%S')
+    if localtime != "1":
+        return utc
+    # Time zone of the LoxBerry, including daylight saving time
+    return utc.replace(tzinfo=timezone.utc).astimezone().replace(tzinfo=None)
 
 
 def send_to_miniserver(url):
@@ -67,12 +71,14 @@ def main(args):
     
     
         
-    pluginconfig = configparser.ConfigParser()
+    # No interpolation: a password may contain a percent sign
+    pluginconfig = configparser.ConfigParser(interpolation=None)
     pluginconfig.read(lbpConfigICOCFG)
     username = pluginconfig.get('ICO', 'USERNAME')
-    password = pluginconfig.get('ICO', 'PASSWORD')
+    # The settings page (Config::Simple) writes a backslash twice
+    password = pluginconfig.get('ICO', 'PASSWORD').replace('\\\\', '\\')
     enabled = pluginconfig.get('ICO', 'ENABLED')
-    localtime = pluginconfig.get('ICO', 'ENABLED')
+    localtime = pluginconfig.get('ICO', 'LOCALTIME', fallback='1')
     miniservername = pluginconfig.get('ICO', 'MINISERVER')
     virtualUDPPort = int(pluginconfig.get('ICO', 'UDPPORT'))
     
@@ -247,7 +253,7 @@ def main(args):
         # Values by type: the list is empty or incomplete if the ICO did not measure (e.g. in winter)
         values = {i['data_type']: i['value'] for i in data}
         if data:
-            date_time_obj = to_datetime(data[0]['value_time'])
+            date_time_obj = to_datetime(data[0]['value_time'], localtime)
         else:
             date_time_obj = None
             logging.warning("Ondilo has no current measures for this pool - no values sent to the miniserver")
@@ -278,8 +284,8 @@ def main(args):
         
         for i in recommendations:
             n = n + 1
-            created_time_obj = to_datetime(i['created_at'])
-            updated_time_obj = to_datetime(i['updated_at'])
+            created_time_obj = to_datetime(i['created_at'], localtime)
+            updated_time_obj = to_datetime(i['updated_at'], localtime)
             print('------------------------------------')
             print(n)
             print('------------------------------------')
